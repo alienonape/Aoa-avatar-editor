@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>multitouch play test</title>
+  <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.min.js","three/addons/":"/vendor/three/addons/"}}</script>
+  <link rel="stylesheet" href="/app.css">
+  <style>
+    html,body{margin:0;height:100%;background:#070b14}
+    .view{height:100vh;min-height:100vh;margin:0;border:0}
+  </style>
+</head>
+<body>
+<div class="view" id="view">
+  <div class="joy" id="joy"><span class="k" id="knob"></span></div>
+  <button class="jump" data-a="jump">JUMP<small>TAP ×2</small></button>
+</div>
+<script type="module">
+  import { wirePlayControls } from '/play-controls.js';
+  import { Playground } from '/viewer.js';
+  const stub = {
+    input: { x: 0, y: 0 },
+    calls: [],
+    jump() { this.calls.push({ type: 'jump', input: { ...this.input }, at: performance.now() }); },
+  };
+  wirePlayControls(stub);
+  // Match post-fix app.js: JUMP is handled on pointerdown, not click.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b && b.dataset.a === 'jump') return;
+  });
+  const real = new Playground({});
+  real.on = true;
+  real.ground = 0;
+  window.stubPG = stub;
+  window.realPG = real;
+  window.ready = true;
+</script>
+</body>
+</html>

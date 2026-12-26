@@ -1,0 +1,48 @@
+
+  // A) #3297: RIG TEST is gone; all normal tabs + MINIS present
+  await open('3297'); await sleep(500);
+  let tb = await tabs(); console.log('   #3297 tabs:', tb);
+  ck(!/RIG/.test(tb) && !(await p.$('[data-a=rigapply]')) && !(await p.$('[data-a=rigrestore]')) && !/BAYC RIG/.test(await p.evaluate(() => document.body.innerText)), 'RIG TEST tab / BAYC RIG UI is GONE on #3297');
+  ck(/SKIN/.test(tb) && /CHEST INK/.test(tb) && /FACE INK/.test(tb) && /UNKNOWN/.test(tb) && /MINIS/.test(tb), 'SKIN..CHEST INK, FACE INK, UNKNOWN, MINIS tabs present');
+  let vi = await viewerInfo(); ck(vi.sk >= 3 && vi.bones === 89, '#3297 original look previews in 3D (' + JSON.stringify(vi) + ')');
+  await p.evaluate(() => document.querySelector('.tabs button[data-slot=tattoochest], .rail button[data-slot=tattoochest]').click()); await sleep(400);
+  ck((await p.$$('.panel .card[data-trait=tattoochest]')).length > 5, 'CHEST INK options render');
+  await p.evaluate(() => document.querySelector('.tabs button[data-slot=tattooface], .rail button[data-slot=tattooface]').click()); await sleep(400);
+  ck((await p.$$('.panel .card[data-trait=tattooface]')).length > 5, 'FACE INK options render');
+  await shot('1_3297_no_rig');
+  // B) MINIS tab
+  await p.evaluate(() => document.querySelector('.tabs button[data-slot=mini], .rail button[data-slot=mini]').click()); await sleep(500);
+  const minis = await p.evaluate(() => [...document.querySelectorAll('.panel .card[data-unk]')].map((c) => c.dataset.unk));
+  ck(minis.length === 27 && minis.every((m) => /^mini_alien_/.test(m)), 'MINIS tab lists 27 Minis (' + minis.length + ')');
+  const unkCount = await (async () => { await p.evaluate(() => document.querySelector('.tabs button[data-slot=unknown], .rail button[data-slot=unknown]').click()); await sleep(300); const r = await p.evaluate(() => [...document.querySelectorAll('.panel .card[data-unk]')].map((c) => c.dataset.unk)); await p.evaluate(() => document.querySelector('.tabs button[data-slot=mini], .rail button[data-slot=mini]').click()); await sleep(300); return r; })();
+  ck(unkCount.length > 0 && !unkCount.some((m) => /^mini_|bayc_rerig/.test(m)), 'UNKNOWN tab keeps Unknowns only (' + unkCount.length + ', no Minis/rig leftovers)');
+  const imgsOk = await p.evaluate(() => [...document.querySelectorAll('.panel .card[data-unk] img')].every((i) => i.complete && i.naturalWidth > 0)); ck(imgsOk, 'all 27 Mini thumbnails load');
+  await shot('2_minis_tab');
+  const toCheck = mobile ? ['mini_alien_lava', 'mini_alien_ice'] : minis;
+  let okLoads = 0;
+  for (const m of toCheck) { await p.click('.panel .card[data-unk="' + m + '"]'); await sleep(300);
+    await p.waitForFunction((m) => { const g = window.__aoa && window.__aoa.V && window.__aoa.V.after.userData.avatar; let ok = false; g && g.traverse((o) => { if (o.isSkinnedMesh && o.skeleton.bones.length === 89) ok = true; }); return ok && document.querySelector('.card.on[data-unk="' + m + '"]'); }, { timeout: 90000 }, m).catch(() => {});
+    const v = await viewerInfo(); if (v.bones === 89 && v.sk >= 1) okLoads++; else console.log('   bad load', m, JSON.stringify(v));
+    await p.click('.panel .card[data-unk="' + m + '"]'); await sleep(200); }
+  ck(okLoads === toCheck.length, 'Minis load in the 3D viewer, 89-bone skinned (' + okLoads + '/' + toCheck.length + ')');
+  // C) LOAD a Mini on #2 -> sign -> restore
+  await open('2'); await p.evaluate(() => document.querySelector('.tabs button[data-slot=mini], .rail button[data-slot=mini]').click()); await sleep(400);
+  await p.click('.panel .card[data-unk="mini_alien_crystal"]'); await sleep(500); await p.click('[data-a=loadunk]');
+  await p.waitForSelector('.sheet [data-a=sign]', { timeout: 15000 }); await sleep(300);
+  const title = await p.evaluate(() => document.querySelector('.sheet .hd .h2').textContent); ck(/LOAD MINI/.test(title), 'review title: ' + title);
+  const diff = await p.evaluate(() => document.querySelector('.sheet .code').innerText); ck(diff.includes('unknowns_test/Glb/mini_alien_crystal.glb'), 'diff shows the Mini body');
+  await shot('3_load_mini_review');
+  const before2 = mem.get('Mml/2.mml').text;
+  await p.click('.sheet [data-a=sign]'); await p.waitForFunction(() => /MINI LOADED/.test(document.body.innerText), { timeout: 20000 });
+  ck(mem.get('Mml/2.mml').text === '<m-character src="https://alienonape.s3.us-east-2.amazonaws.com/unknowns_test/Glb/mini_alien_crystal.glb" id="alienonape-2" name="Alien on Ape #2">\n</m-character>\n', 'SIGN & SAVE wrote the exact Mini MML (keymaster-signed)');
+  await shot('4_mini_loaded'); await p.click('.sheet [data-a=close]'); await sleep(500);
+  tb = await tabs(); ck(/MINIS/.test(tb) && /MINI LOADED/.test(await p.evaluate(() => document.body.innerText)), 'Mini-on token opens MINIS with RESTORE (' + tb + ')');
+  await p.click('.panel [data-a=restore]'); await p.waitForSelector('.sheet [data-a=sign]', { timeout: 15000 }); await sleep(300);
+  await p.click('.sheet [data-a=sign]'); await p.waitForFunction(() => /RESTORED/.test(document.body.innerText), { timeout: 20000 });
+  ck(mem.get('Mml/2.mml').text === before2, 'RESTORE ORIGINAL ALIEN put #2 back byte for byte'); await p.click('.sheet [data-a=close]'); await sleep(400);
+  const scripts = await p.evaluate(() => performance.getEntriesByType('resource').filter((e) => /\.js$/.test(e.name)).map((e) => e.name.split('/').pop()));
+  ck(scripts.includes('wallet_mm.js') && !scripts.includes('rig_test.js'), 'MetaMask SDK wallet script loaded; rig_test.js not loaded');
+  const realErrs = errs.filter((e) => !/favicon/.test(e)); ck(!realErrs.length, 'zero console/CSP/page errors' + (realErrs.length ? ': ' + realErrs.slice(0, 5).join(' | ') : ''));
+  await p.close();
+}
+await browser.close(); server.close(); console.log(fails ? 'FAILS ' + fails : 'ALL OK'); process.exit(fails ? 1 : 0);

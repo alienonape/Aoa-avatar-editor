@@ -1,0 +1,10 @@
+test/
+dev.mjs
+*.md
+.env*
+node_modules
+tools/
+iam-policy-*.json
+
+public/_tmp_*.glb
+public/_floorprobe_tmp.html

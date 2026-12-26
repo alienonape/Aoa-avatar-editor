@@ -1,0 +1,20 @@
+{
+  "name": "aoa-avatar-editor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --experimental-test-module-mocks --test test/*.test.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1160.0",
+    "@vercel/functions": "3.10.5",
+    "viem": "2.57.13"
+  },
+  "overrides": {
+    "zod": "^4.6.6"
+  }
+}

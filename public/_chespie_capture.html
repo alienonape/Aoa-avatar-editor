@@ -1,0 +1,114 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<style>html,body{margin:0;background:#070b14;overflow:hidden}canvas{display:block;width:1280px;height:720px}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { Viewer, Playground } from './viewer.js';
+
+const params = new URLSearchParams(location.search);
+const model = params.get('model') || '_robot1_gold.glb';
+const clipName = params.get('clip') || 'run'; // run | air | flip | idle
+const tNorm = parseFloat(params.get('t') || '0.5'); // 0-1 of clip duration
+const view = params.get('view') || 'front';
+const zoom = parseFloat(params.get('zoom')||'1'); const fx=parseFloat(params.get('fx')||'0'), fy=parseFloat(params.get('fy')||'0'); const azp=params.get('az'); const elp=params.get('el');
+const W = 1280, H = 720;
+
+const canvas = document.getElementById('c');
+canvas.style.width = W + 'px';
+canvas.style.height = H + 'px';
+const v = new Viewer(canvas, { transparent: false, ring: false, accent: 0x7cff4f });
+v.autoSpin = false;
+v.renderer.setClearColor(0x070b14, 1);
+v.renderer.setPixelRatio(1);
+v.renderer.setSize(W, H, false);
+v.cam.aspect = W / H;
+v.cam.fov = 30;
+v.cam.updateProjectionMatrix();
+
+window.__done = false;
+window.__report = { model, clipName, view, errors: [] };
+
+try {
+  const g = await v.set([model], 'after');
+  const pg = new Playground(v);
+  await pg.enable(true);
+  // Freeze playground physics so we can pose a mid-clip frame
+  pg.clock.getDelta();
+  const origTick = pg.tick.bind(pg);
+  pg.tick = function () { /* frozen: capture loop still calls tick; we pose explicitly */ };
+
+  const act = pg.acts[clipName];
+  if (!act) throw new Error('missing clip ' + clipName);
+  // Switch without fade, seek mid
+  for (const k of Object.keys(pg.acts)) { pg.acts[k].stop(); pg.acts[k].setEffectiveWeight(0); }
+  act.reset().setEffectiveWeight(1).play();
+  act.paused = true;
+  const dur = act.getClip().duration;
+  const t = Math.max(0, Math.min(dur * 0.999, tNorm * dur));
+  act.time = t;
+  pg.state = clipName;
+  pg.mixer.update(0);
+  g.updateMatrixWorld(true);
+
+  // Mid-jump: lift off the ground like the playground jump (air at ~apex)
+  if (clipName === 'air' || clipName === 'flip') {
+    // vy=5.2, g=14 → apex t=5.2/14, h=5.2^2/(2*14) ≈ 0.97 m
+    pg.pos.y = clipName === 'flip' ? 1.15 : 0.97;
+    g.position.set(pg.baseX, pg.baseY + pg.pos.y, pg.baseZ);
+    g.updateMatrixWorld(true);
+  }
+
+  // Camera in character space. yaw=0, model faces +Z; front is +Z.
+  const box = new THREE.Box3().setFromObject(g);
+  const size = new THREE.Vector3(), ctr = new THREE.Vector3();
+  box.getSize(size); box.getCenter(ctr);
+  const mid = new THREE.Vector3(ctr.x+fx, Math.max(ctr.y, 0.95)+fy, ctr.z);
+  const dist = Math.max(size.y * 2.2, size.x * 1.15, 3.8) * zoom;
+  const az = view === 'side' ? Math.PI / 2
+           : view === 'three_quarter' ? 0.70   // ~40°, matches prior user 3/4 shots
+           : 0;
+  const az2 = azp!==null ? parseFloat(azp) : az;
+  const el = (elp!==null && elp!==undefined && elp!=='') ? parseFloat(elp) : 0;
+  if (el) {
+    v.cam.position.set(mid.x + Math.sin(az2) * Math.cos(el) * dist, mid.y + Math.sin(el) * dist, mid.z + Math.cos(az2) * Math.cos(el) * dist);
+  } else {
+    v.cam.position.set(mid.x + Math.sin(az2) * dist, mid.y + 0.12, mid.z + Math.cos(az2) * dist);
+  }
+  v.ctl.target.copy(mid);
+  v.cam.lookAt(mid);
+  v.ctl.update();
+
+  // Diagnostics: arm bones vs body mesh
+  const bones = {};
+  g.traverse((o) => { if (o.isBone && !bones[o.name]) bones[o.name] = o; });
+  const body = (() => { let m = null; g.traverse((o) => { if (o.isSkinnedMesh && /RobotBody|robot01/i.test(o.name)) m = o; }); return m; })();
+  function wp(name) { const b = bones[name]; if (!b) return null; const p = new THREE.Vector3(); b.getWorldPosition(p); return p.toArray().map((n) => +n.toFixed(3)); }
+  const hands = { hand_l: wp('hand_l'), hand_r: wp('hand_r'), lowerarm_l: wp('lowerarm_l'), lowerarm_r: wp('lowerarm_r'), upperarm_l: wp('upperarm_l'), upperarm_r: wp('upperarm_r') };
+
+  window.__report = {
+    model, clipName, view, t, dur, tNorm,
+    box: { min: box.min.toArray(), max: box.max.toArray(), size: size.toArray() },
+    hands,
+    bones: Object.keys(bones).length,
+    errors: [],
+    lifted: clipName === 'air' || clipName === 'flip',
+  };
+  v.renderer.render(v.after, v.cam);
+  document.title = 'READY';
+  window.__done = true;
+  console.log('READY', JSON.stringify(window.__report));
+} catch (e) {
+  window.__report.errors.push(String(e && e.message ? e.message : e));
+  document.title = 'ERROR';
+  window.__done = true;
+  console.error('LOAD_FAIL', e);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+/* starfield (same feel as alienonape.com) */(function(){const c=document.getElementById('sky'),x=c.getContext('2d');function d(){const w=c.width=innerWidth*devicePixelRatio,h=c.height=innerHeight*devicePixelRatio;
+const g=x.createRadialGradient(w*.5,h*.15,0,w*.5,h*.15,Math.max(w,h)*.9);g.addColorStop(0,'#0e1a30');g.addColorStop(.55,'#070b14');g.addColorStop(1,'#04060c');x.fillStyle=g;x.fillRect(0,0,w,h);
+let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;for(let i=0;i<w*h/2600;i++){const a=r()**3;x.fillStyle=`rgba(${220+r()*35|0},${230+r()*25|0},255,${.25+a*.75})`;x.beginPath();x.arc(r()*w,r()*h,(.3+a*1.3)*devicePixelRatio,0,7);x.fill();}}d();addEventListener('resize',d)})();
